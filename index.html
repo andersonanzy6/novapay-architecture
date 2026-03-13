@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NovaPay — System Architecture</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap');
+
+  :root {
+    --bg: #020408;
+    --surface: #080d14;
+    --card: #0d1520;
+    --border: #1a2535;
+    --border-bright: #243448;
+    --green: #00FF87;
+    --green-dim: #00cc6a;
+    --green-glow: rgba(0,255,135,0.15);
+    --green-subtle: rgba(0,255,135,0.07);
+    --gold: #FFD700;
+    --purple: #C084FC;
+    --blue: #60A5FA;
+    --orange: #FB923C;
+    --red: #F87171;
+    --cyan: #22D3EE;
+    --text: #E2EAF4;
+    --text-muted: #6B7FA3;
+    --text-dim: #3D5070;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    font-family: 'Space Grotesk', sans-serif;
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Animated grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 60px 60px;
+    opacity: 0.4;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wrapper {
+    position: relative;
+    z-index: 1;
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 48px 32px 80px;
+  }
+
+  /* ── HEADER ── */
+  .header {
+    text-align: center;
+    margin-bottom: 64px;
+  }
+
+  .header-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--green-subtle);
+    border: 1px solid rgba(0,255,135,0.2);
+    border-radius: 100px;
+    padding: 6px 16px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--green);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-bottom: 24px;
+  }
+
+  .header-badge::before {
+    content: '';
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.8); }
+  }
+
+  .header h1 {
+    font-size: clamp(36px, 5vw, 64px);
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, #fff 0%, var(--green) 50%, #60A5FA 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 12px;
+  }
+
+  .header p {
+    font-size: 16px;
+    color: var(--text-muted);
+    max-width: 600px;
+    margin: 0 auto;
+    line-height: 1.6;
+  }
+
+  .header-meta {
+    display: flex;
+    justify-content: center;
+    gap: 32px;
+    margin-top: 28px;
+    flex-wrap: wrap;
+  }
+
+  .meta-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+
+  .meta-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+  }
+
+  /* ── LAYER LABELS ── */
+  .layer-label {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+    margin-top: 40px;
+  }
+
+  .layer-label:first-of-type { margin-top: 0; }
+
+  .layer-label-text {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    font-family: 'JetBrains Mono', monospace;
+    white-space: nowrap;
+  }
+
+  .layer-line {
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, var(--border-bright), transparent);
+  }
+
+  /* ── CARDS GRID ── */
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s, transform 0.2s, box-shadow 0.2s;
+    cursor: default;
+  }
+
+  .card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  }
+
+  .card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    border-radius: 16px 16px 0 0;
+  }
+
+  /* Color variants */
+  .c-green::before { background: linear-gradient(90deg, var(--green), transparent); }
+  .c-green { border-color: rgba(0,255,135,0.2); }
+  .c-green:hover { border-color: rgba(0,255,135,0.5); box-shadow: 0 8px 32px rgba(0,255,135,0.1); }
+
+  .c-gold::before { background: linear-gradient(90deg, var(--gold), transparent); }
+  .c-gold { border-color: rgba(255,215,0,0.2); }
+  .c-gold:hover { border-color: rgba(255,215,0,0.5); box-shadow: 0 8px 32px rgba(255,215,0,0.1); }
+
+  .c-purple::before { background: linear-gradient(90deg, var(--purple), transparent); }
+  .c-purple { border-color: rgba(192,132,252,0.2); }
+  .c-purple:hover { border-color: rgba(192,132,252,0.5); box-shadow: 0 8px 32px rgba(192,132,252,0.1); }
+
+  .c-blue::before { background: linear-gradient(90deg, var(--blue), transparent); }
+  .c-blue { border-color: rgba(96,165,250,0.2); }
+  .c-blue:hover { border-color: rgba(96,165,250,0.5); box-shadow: 0 8px 32px rgba(96,165,250,0.1); }
+
+  .c-orange::before { background: linear-gradient(90deg, var(--orange), transparent); }
+  .c-orange { border-color: rgba(251,146,60,0.2); }
+  .c-orange:hover { border-color: rgba(251,146,60,0.5); box-shadow: 0 8px 32px rgba(251,146,60,0.1); }
+
+  .c-cyan::before { background: linear-gradient(90deg, var(--cyan), transparent); }
+  .c-cyan { border-color: rgba(34,211,238,0.2); }
+  .c-cyan:hover { border-color: rgba(34,211,238,0.5); box-shadow: 0 8px 32px rgba(34,211,238,0.1); }
+
+  .c-red::before { background: linear-gradient(90deg, var(--red), transparent); }
+  .c-red { border-color: rgba(248,113,113,0.2); }
+  .c-red:hover { border-color: rgba(248,113,113,0.5); box-shadow: 0 8px 32px rgba(248,113,113,0.1); }
+
+  .card-icon {
+    font-size: 22px;
+    margin-bottom: 10px;
+    display: block;
+  }
+
+  .card-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 4px;
+    letter-spacing: -0.01em;
+  }
+
+  .card-sub {
+    font-size: 11px;
+    color: var(--text-muted);
+    line-height: 1.5;
+    margin-bottom: 10px;
+  }
+
+  .tag {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 100px;
+    font-family: 'JetBrains Mono', monospace;
+    margin-top: 2px;
+  }
+
+  .tag-green { background: rgba(0,255,135,0.12); color: var(--green); }
+  .tag-gold { background: rgba(255,215,0,0.12); color: var(--gold); }
+  .tag-purple { background: rgba(192,132,252,0.12); color: var(--purple); }
+  .tag-blue { background: rgba(96,165,250,0.12); color: var(--blue); }
+  .tag-orange { background: rgba(251,146,60,0.12); color: var(--orange); }
+  .tag-cyan { background: rgba(34,211,238,0.12); color: var(--cyan); }
+  .tag-red { background: rgba(248,113,113,0.12); color: var(--red); }
+
+  /* ── ARROWS ── */
+  .arrow-row {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 8px 0;
+    gap: 8px;
+  }
+
+  .arrow-down {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+  }
+
+  .arrow-line {
+    width: 1px;
+    height: 24px;
+    background: linear-gradient(180deg, transparent, var(--border-bright), transparent);
+  }
+
+  .arrow-head {
+    width: 0; height: 0;
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    border-top: 7px solid var(--border-bright);
+  }
+
+  .arrow-label {
+    font-size: 9px;
+    color: var(--text-dim);
+    font-family: 'JetBrains Mono', monospace;
+    letter-spacing: 0.05em;
+    margin-left: 8px;
+  }
+
+  /* ── MEGA CARD (full width) ── */
+  .mega-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 28px 32px;
+    position: relative;
+    overflow: hidden;
+    margin-bottom: 0;
+  }
+
+  .mega-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+  }
+
+  .mega-green::before { background: linear-gradient(90deg, var(--green), var(--blue), transparent); }
+
+  .mega-title {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .mega-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .pillars-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 12px;
+  }
+
+  .pillar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 14px;
+    text-align: center;
+    transition: border-color 0.2s, background 0.2s;
+  }
+
+  .pillar:hover {
+    background: var(--card);
+    border-color: var(--border-bright);
+  }
+
+  .pillar-emoji { font-size: 24px; margin-bottom: 8px; display: block; }
+  .pillar-name { font-size: 12px; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+  .pillar-features { font-size: 10px; color: var(--text-muted); line-height: 1.5; }
+
+  /* ── FLOW SECTION ── */
+  .flow-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 32px;
+    margin-top: 40px;
+  }
+
+  .flow-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 28px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .flow-title::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+  .flow-row {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+
+  .flow-node {
+    flex-shrink: 0;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 16px;
+    text-align: center;
+    min-width: 110px;
+  }
+
+  .flow-node-icon { font-size: 18px; margin-bottom: 4px; display: block; }
+  .flow-node-name { font-size: 11px; font-weight: 600; color: var(--text); }
+  .flow-node-desc { font-size: 9px; color: var(--text-muted); margin-top: 2px; }
+
+  .flow-arrow {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    padding: 0 4px;
+  }
+
+  .flow-arrow-inner {
+    display: flex;
+    align-items: center;
+    gap: 0;
+  }
+
+  .flow-arrow-line {
+    width: 32px; height: 1px;
+    background: var(--border-bright);
+  }
+
+  .flow-arrow-head {
+    width: 0; height: 0;
+    border-top: 4px solid transparent;
+    border-bottom: 4px solid transparent;
+    border-left: 6px solid var(--border-bright);
+  }
+
+  /* ── STATS BAR ── */
+  .stats-bar {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    margin-top: 40px;
+    border: 1px solid var(--border);
+  }
+
+  .stat-cell {
+    background: var(--card);
+    padding: 24px 20px;
+    text-align: center;
+  }
+
+  .stat-num {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    background: linear-gradient(135deg, var(--green), var(--blue));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 4px;
+  }
+
+  .stat-label { font-size: 12px; color: var(--text-muted); }
+
+  /* ── COMPLIANCE SECTION ── */
+  .compliance-row {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 16px;
+  }
+
+  .compliance-badge {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .badge-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+  /* ── LEGEND ── */
+  .legend {
+    display: flex;
+    gap: 24px;
+    flex-wrap: wrap;
+    margin-top: 48px;
+    padding: 20px 24px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    justify-content: center;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .legend-dot { width: 10px; height: 10px; border-radius: 3px; }
+
+  /* ── FOOTER ── */
+  .arch-footer {
+    text-align: center;
+    margin-top: 48px;
+    color: var(--text-dim);
+    font-size: 12px;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  @media (max-width: 900px) {
+    .grid-5, .pillars-grid { grid-template-columns: repeat(3, 1fr); }
+    .grid-4 { grid-template-columns: repeat(2, 1fr); }
+    .grid-3 { grid-template-columns: repeat(2, 1fr); }
+    .stats-bar { grid-template-columns: repeat(2, 1fr); }
+  }
+
+  @media (max-width: 600px) {
+    .grid-3, .grid-4, .grid-5, .pillars-grid { grid-template-columns: 1fr 1fr; }
+    .grid-2 { grid-template-columns: 1fr; }
+    .stats-bar { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrapper">
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="header-badge">System Architecture v1.0</div>
+    <h1>NovaPay Architecture</h1>
+    <p>Africa's Most Complete Payment Super-App — Cloud-native, CBN-compliant, engineered for 10,000 TPS at scale.</p>
+    <div class="header-meta">
+      <div class="meta-item"><div class="meta-dot" style="background:var(--green);box-shadow:0 0 6px var(--green)"></div> AWS Lagos Region (af-south-1)</div>
+      <div class="meta-item"><div class="meta-dot" style="background:var(--blue)"></div> Flutter iOS + Android</div>
+      <div class="meta-item"><div class="meta-dot" style="background:var(--gold)"></div> CBN PSSP + MMO Licensed</div>
+      <div class="meta-item"><div class="meta-dot" style="background:var(--purple)"></div> AES-256 + mTLS Security</div>
+    </div>
+  </div>
+
+  <!-- LAYER 1: CLIENT LAYER -->
+  <div class="layer-label">
+    <span class="layer-label-text">01 — Client Layer</span>
+    <div class="layer-line"></div>
+  </div>
+
+  <div class="grid-3">
+    <div class="card c-green">
+      <span class="card-icon">📱</span>
+      <div class="card-title">Flutter Mobile App</div>
+      <div class="card-sub">iOS + Android from single codebase. Gen Z Vibes Mode, dark/neon themes, animated receipts, pidgin UI.</div>
+      <span class="tag tag-green">Flutter SDK</span>
+      <span class="tag tag-green">Dart</span>
+    </div>
+    <div class="card c-green">
+      <span class="card-icon">📟</span>
+      <div class="card-title">USSD Banking (*929#)</div>
+      <div class="card-sub">Feature phone access for Mama Kike & rural Nigeria. No internet required. CBN USSD gateway compliant.</div>
+      <span class="tag tag-green">USSD Gateway</span>
+      <span class="tag tag-green">Africa's Talking</span>
+    </div>
+    <div class="card c-green">
+      <span class="card-icon">🖥️</span>
+      <div class="card-title">Merchant Web Dashboard</div>
+      <div class="card-sub">SME owner dashboard for analytics, payroll, invoicing, bulk payments, and Mastercard management.</div>
+      <span class="tag tag-green">React.js</span>
+      <span class="tag tag-green">Metabase</span>
+    </div>
+  </div>
+
+  <!-- ARROW -->
+  <div class="arrow-row">
+    <div class="arrow-down"><div class="arrow-line"></div><div class="arrow-head"></div></div>
+    <span class="arrow-label">HTTPS / TLS 1.3</span>
+  </div>
+
+  <!-- LAYER 2: API GATEWAY -->
+  <div class="layer-label">
+    <span class="layer-label-text">02 — API Gateway & Auth</span>
+    <div class="layer-line"></div>
+  </div>
+
+  <div class="grid-4">
+    <div class="card c-blue">
+      <span class="card-icon">🔀</span>
+      <div class="card-title">API Gateway</div>
+      <div class="card-sub">AWS API Gateway. Rate limiting, routing, request validation, load balancing across microservices.</div>
+      <span class="tag tag-blue">AWS Gateway</span>
+    </div>
+    <div class="card c-blue">
+      <span class="card-icon">🔐</span>
+      <div class="card-title">Auth Service</div>
+      <div class="card-sub">OAuth 2.0 + JWT. Biometric binding, device fingerprint, PIN/OTP, session management.</div>
+      <span class="tag tag-blue">OAuth 2.0</span>
+      <span class="tag tag-blue">mTLS</span>
+    </div>
+    <div class="card c-blue">
+      <span class="card-icon">🛡️</span>
+      <div class="card-title">WAF & DDoS Shield</div>
+      <div class="card-sub">AWS Shield Advanced + WAF. Bot protection, SQL injection prevention, geo-blocking for fraud.</div>
+      <span class="tag tag-blue">AWS Shield</span>
+    </div>
+    <div class="card c-blue">
+      <span class="card-icon">⚡</span>
+      <div class="card-title">CDN / Edge Cache</div>
+      <div class="card-sub">CloudFront for static assets, edge caching of product listings and market data across Africa.</div>
+      <span class="tag tag-blue">CloudFront</span>
+    </div>
+  </div>
+
+  <!-- ARROW -->
+  <div class="arrow-row">
+    <div class="arrow-down"><div class="arrow-line"></div><div class="arrow-head"></div></div>
+    <span class="arrow-label">Internal mTLS</span>
+  </div>
+
+  <!-- LAYER 3: CORE SERVICES -->
+  <div class="layer-label">
+    <span class="layer-label-text">03 — Core Backend Microservices</span>
+    <div class="layer-line"></div>
+  </div>
+
+  <div class="grid-4">
+    <div class="card c-gold">
+      <span class="card-icon">💸</span>
+      <div class="card-title">Payment Engine</div>
+      <div class="card-sub">Node.js high-throughput core. Processes transfers, bill payments, P2P, merchant MDR. ACID-compliant transactions.</div>
+      <span class="tag tag-gold">Node.js</span>
+      <span class="tag tag-gold">10k TPS</span>
+    </div>
+    <div class="card c-gold">
+      <span class="card-icon">🤖</span>
+      <div class="card-title">AI/ML Engine</div>
+      <div class="card-sub">FastAPI + Python. Spending coach, fraud detection (TensorFlow Lite), behavioral analytics, pidgin NLP.</div>
+      <span class="tag tag-gold">FastAPI</span>
+      <span class="tag tag-gold">TF Lite</span>
+    </div>
+    <div class="card c-gold">
+      <span class="card-icon">🏦</span>
+      <div class="card-title">Wallet Service</div>
+      <div class="card-sub">Multi-currency wallets: NGN, USD (virtual card), USDT (crypto). Balance ledger with double-entry bookkeeping.</div>
+      <span class="tag tag-gold">Node.js</span>
+      <span class="tag tag-gold">Ledger</span>
+    </div>
+    <div class="card c-gold">
+      <span class="card-icon">👥</span>
+      <div class="card-title">Social & Ajo Service</div>
+      <div class="card-sub">Group payment logic, Ajo/Esusu rotation engine, split bill calculator, emoji reactions, payment stories.</div>
+      <span class="tag tag-gold">Node.js</span>
+      <span class="tag tag-gold">WebSocket</span>
+    </div>
+    <div class="card c-gold">
+      <span class="card-icon">🎙️</span>
+      <div class="card-title">Creator Economy Service</div>
+      <div class="card-sub">Tip links, invoice generation, payment page builder, 2.5% fee collection, payout scheduling.</div>
+      <span class="tag tag-gold">Node.js</span>
+    </div>
+    <div class="card c-gold">
+      <span class="card-icon">📊</span>
+      <div class="card-title">Analytics & Reporting</div>
+      <div class="card-sub">Mixpanel events pipeline, Metabase BI dashboards, NFIU regulatory reporting, AML transaction monitoring.</div>
+      <span class="tag tag-gold">Mixpanel</span>
+      <span class="tag tag-gold">Metabase</span>
+    </div>
+    <div class="card c-gold">
+      <span class="card-icon">🔔</span>
+      <div class="card-title">Notification Service</div>
+      <div class="card-sub">Push, SMS, email, in-app. Afrobeats chime dispatch, transaction alerts, OTP delivery, marketing comms.</div>
+      <span class="tag tag-gold">FCM</span>
+      <span class="tag tag-gold">Twilio</span>
+    </div>
+    <div class="card c-gold">
+      <span class="card-icon">🛒</span>
+      <div class="card-title">Marketplace Service</div>
+      <div class="card-sub">Airtime/data resale, WAEC/JAMB pins, electricity, flight booking. 2-5% cashback engine.</div>
+      <span class="tag tag-gold">Node.js</span>
+      <span class="tag tag-gold">Cashback</span>
+    </div>
+  </div>
+
+  <!-- ARROW -->
+  <div class="arrow-row">
+    <div class="arrow-down"><div class="arrow-line"></div><div class="arrow-head"></div></div>
+    <span class="arrow-label">Read / Write</span>
+  </div>
+
+  <!-- LAYER 4: DATA LAYER -->
+  <div class="layer-label">
+    <span class="layer-label-text">04 — Data & Cache Layer</span>
+    <div class="layer-line"></div>
+  </div>
+
+  <div class="grid-4">
+    <div class="card c-purple">
+      <span class="card-icon">🗄️</span>
+      <div class="card-title">PostgreSQL (Primary)</div>
+      <div class="card-sub">ACID-compliant transaction records, user accounts, wallet balances, ledger entries. Multi-AZ RDS in Lagos.</div>
+      <span class="tag tag-purple">PostgreSQL 16</span>
+      <span class="tag tag-purple">AWS RDS</span>
+    </div>
+    <div class="card c-purple">
+      <span class="card-icon">⚡</span>
+      <div class="card-title">Redis Cache</div>
+      <div class="card-sub">Real-time session data, rate limiting counters, OTP storage, feed caching, Ajo contribution state.</div>
+      <span class="tag tag-purple">Redis 7</span>
+      <span class="tag tag-purple">ElastiCache</span>
+    </div>
+    <div class="card c-purple">
+      <span class="card-icon">📨</span>
+      <div class="card-title">Message Queue</div>
+      <div class="card-sub">Async job processing: payment webhooks, notification dispatch, AI model inference, bulk payment batches.</div>
+      <span class="tag tag-purple">AWS SQS</span>
+      <span class="tag tag-purple">RabbitMQ</span>
+    </div>
+    <div class="card c-purple">
+      <span class="card-icon">📁</span>
+      <div class="card-title">Object Storage</div>
+      <div class="card-sub">KYC document storage (BVN photos, NIN), receipt images, creator payment pages. Encrypted at rest.</div>
+      <span class="tag tag-purple">AWS S3</span>
+      <span class="tag tag-purple">AES-256</span>
+    </div>
+  </div>
+
+  <!-- ARROW -->
+  <div class="arrow-row">
+    <div class="arrow-down"><div class="arrow-line"></div><div class="arrow-head"></div></div>
+    <span class="arrow-label">Payment Rails / API</span>
+  </div>
+
+  <!-- LAYER 5: EXTERNAL INTEGRATIONS -->
+  <div class="layer-label">
+    <span class="layer-label-text">05 — External Integrations & Payment Rails</span>
+    <div class="layer-line"></div>
+  </div>
+
+  <div class="grid-4">
+    <div class="card c-cyan">
+      <span class="card-icon">🏧</span>
+      <div class="card-title">NIBSS / NIP Rails</div>
+      <div class="card-sub">Nigeria Instant Payment (NIP) for real-time bank transfers. NIBSS gateway. CBN regulated. Zero downtime SLA.</div>
+      <span class="tag tag-cyan">NIBSS NIP</span>
+      <span class="tag tag-cyan">CBN</span>
+    </div>
+    <div class="card c-cyan">
+      <span class="card-icon">✅</span>
+      <div class="card-title">KYC / Identity</div>
+      <div class="card-sub">Smile Identity for face match. BVN API (NIBSS), NIN verification (NIMC). Tier 1–3 CBN KYC compliance.</div>
+      <span class="tag tag-cyan">Smile ID</span>
+      <span class="tag tag-cyan">BVN + NIN</span>
+    </div>
+    <div class="card c-cyan">
+      <span class="card-icon">🌍</span>
+      <div class="card-title">Pan-Africa Remittance</div>
+      <div class="card-sub">M-Pesa (Kenya), MTN MoMo (Ghana/West Africa), Wave (Senegal), Airtel Money (East Africa), GhIPSS.</div>
+      <span class="tag tag-cyan">M-Pesa</span>
+      <span class="tag tag-cyan">MTN MoMo</span>
+    </div>
+    <div class="card c-cyan">
+      <span class="card-icon">₿</span>
+      <div class="card-title">Crypto Layer</div>
+      <div class="card-sub">Binance Pay API for USDT on/off ramp. Web3.js non-custodial wallet. NGN/USDT bridge. No proprietary FX risk.</div>
+      <span class="tag tag-cyan">Binance Pay</span>
+      <span class="tag tag-cyan">Web3.js</span>
+    </div>
+    <div class="card c-cyan">
+      <span class="card-icon">💳</span>
+      <div class="card-title">Virtual Card Issuing</div>
+      <div class="card-sub">Instant virtual Mastercard (USD + NGN). Powered by Flutterwave/Union54 card issuing API. Netflix, Spotify, AWS.</div>
+      <span class="tag tag-cyan">Mastercard</span>
+      <span class="tag tag-cyan">Union54</span>
+    </div>
+    <div class="card c-cyan">
+      <span class="card-icon">🏪</span>
+      <div class="card-title">Agent Network</div>
+      <div class="card-sub">2,000 agent cash-in/out points. POS terminal management, float top-up, daily settlement, training portal.</div>
+      <span class="tag tag-cyan">2,000 Agents</span>
+      <span class="tag tag-cyan">36 States</span>
+    </div>
+    <div class="card c-cyan">
+      <span class="card-icon">🌱</span>
+      <div class="card-title">GreenPay Partner</div>
+      <div class="card-sub">Reforestation API integration. Micro-carbon offset on txns above N5,000. Live green score dashboard.</div>
+      <span class="tag tag-cyan">Carbon API</span>
+    </div>
+    <div class="card c-cyan">
+      <span class="card-icon">📊</span>
+      <div class="card-title">NovaSave Yield</div>
+      <div class="card-sub">Money market funds (12-18% p.a.), fixed-term deposits via licensed MFB/investment partner. CBN-compliant.</div>
+      <span class="tag tag-cyan">12–18% APY</span>
+      <span class="tag tag-cyan">MFB</span>
+    </div>
+  </div>
+
+  <!-- PRODUCT PILLARS -->
+  <div style="margin-top:48px;">
+    <div class="mega-card mega-green">
+      <div class="mega-title">📦 Five Product Pillars</div>
+      <div class="pillars-grid">
+        <div class="pillar">
+          <span class="pillar-emoji">💸</span>
+          <div class="pillar-name">Move Money</div>
+          <div class="pillar-features">Instant transfers · USSD · Agent cash-out · NIP rails · Bulk payments</div>
+        </div>
+        <div class="pillar">
+          <span class="pillar-emoji">📈</span>
+          <div class="pillar-name">Grow Money</div>
+          <div class="pillar-features">NovaSave vault · 12–18% yield · Fixed deposits · Money market funds</div>
+        </div>
+        <div class="pillar">
+          <span class="pillar-emoji">👥</span>
+          <div class="pillar-name">Social Money</div>
+          <div class="pillar-features">Split bills · Digital Ajo · Group pay links · Emoji reactions · Stories</div>
+        </div>
+        <div class="pillar">
+          <span class="pillar-emoji">🎙️</span>
+          <div class="pillar-name">Creator Money</div>
+          <div class="pillar-features">Tip links · Invoice builder · Payment pages · 2.5% fee · Payout scheduler</div>
+        </div>
+        <div class="pillar">
+          <span class="pillar-emoji">🌱</span>
+          <div class="pillar-name">Green Money</div>
+          <div class="pillar-features">Carbon offset per txn · Tree planting partner · Green score dashboard</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TRANSACTION FLOW -->
+  <div class="flow-section">
+    <div class="flow-title">⚡ Transaction Flow — P2P Transfer (Happy Path)</div>
+    <div class="flow-row">
+      <div class="flow-node">
+        <span class="flow-node-icon">📱</span>
+        <div class="flow-node-name">User Initiates</div>
+        <div class="flow-node-desc">Flutter App</div>
+      </div>
+      <div class="flow-arrow"><div class="flow-arrow-inner"><div class="flow-arrow-line"></div><div class="flow-arrow-head"></div></div></div>
+      <div class="flow-node">
+        <span class="flow-node-icon">🔐</span>
+        <div class="flow-node-name">Auth Check</div>
+        <div class="flow-node-desc">OAuth + Biometric</div>
+      </div>
+      <div class="flow-arrow"><div class="flow-arrow-inner"><div class="flow-arrow-line"></div><div class="flow-arrow-head"></div></div></div>
+      <div class="flow-node">
+        <span class="flow-node-icon">🛡️</span>
+        <div class="flow-node-name">Fraud Screen</div>
+        <div class="flow-node-desc">AI / TF Lite</div>
+      </div>
+      <div class="flow-arrow"><div class="flow-arrow-inner"><div class="flow-arrow-line"></div><div class="flow-arrow-head"></div></div></div>
+      <div class="flow-node">
+        <span class="flow-node-icon">💸</span>
+        <div class="flow-node-name">Payment Engine</div>
+        <div class="flow-node-desc">Node.js Core</div>
+      </div>
+      <div class="flow-arrow"><div class="flow-arrow-inner"><div class="flow-arrow-line"></div><div class="flow-arrow-head"></div></div></div>
+      <div class="flow-node">
+        <span class="flow-node-icon">🗄️</span>
+        <div class="flow-node-name">Ledger Update</div>
+        <div class="flow-node-desc">PostgreSQL ACID</div>
+      </div>
+      <div class="flow-arrow"><div class="flow-arrow-inner"><div class="flow-arrow-line"></div><div class="flow-arrow-head"></div></div></div>
+      <div class="flow-node">
+        <span class="flow-node-icon">🏧</span>
+        <div class="flow-node-name">NIP / NIBSS</div>
+        <div class="flow-node-desc">Bank Transfer</div>
+      </div>
+      <div class="flow-arrow"><div class="flow-arrow-inner"><div class="flow-arrow-line"></div><div class="flow-arrow-head"></div></div></div>
+      <div class="flow-node">
+        <span class="flow-node-icon">🔔</span>
+        <div class="flow-node-name">Notification</div>
+        <div class="flow-node-desc">Push + SMS</div>
+      </div>
+      <div class="flow-arrow"><div class="flow-arrow-inner"><div class="flow-arrow-line"></div><div class="flow-arrow-head"></div></div></div>
+      <div class="flow-node">
+        <span class="flow-node-icon">🎉</span>
+        <div class="flow-node-name">Confirmation</div>
+        <div class="flow-node-desc">Animated Receipt</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- COMPLIANCE -->
+  <div style="margin-top: 40px;">
+    <div class="layer-label">
+      <span class="layer-label-text">06 — CBN Compliance & Security</span>
+      <div class="layer-line"></div>
+    </div>
+    <div class="grid-2">
+      <div class="card c-red">
+        <span class="card-icon">⚖️</span>
+        <div class="card-title">Regulatory Roadmap</div>
+        <div class="card-sub">Month 1–3: CBN PSSP License &nbsp;·&nbsp; Month 3–6: MMO License (Wallet Tier 2/3) &nbsp;·&nbsp; Month 6–12: Microfinance Bank (MFB) for yield products &nbsp;·&nbsp; Year 2: Ghana (BoG) + Kenya (CBK) licenses.</div>
+        <span class="tag tag-red">CBN PSSP</span>
+        <span class="tag tag-red">MMO</span>
+        <span class="tag tag-red">MFB</span>
+      </div>
+      <div class="card c-red">
+        <span class="card-icon">🔒</span>
+        <div class="card-title">Security Stack</div>
+        <div class="card-sub">AES-256 encryption at rest &nbsp;·&nbsp; TLS 1.3 in transit &nbsp;·&nbsp; OAuth 2.0 + mTLS service mesh &nbsp;·&nbsp; Device binding + biometric auth &nbsp;·&nbsp; AI behavioral fraud detection &nbsp;·&nbsp; 24/7 fraud response from Month 3 &nbsp;·&nbsp; NFIU AML/CFT reporting.</div>
+        <span class="tag tag-red">AES-256</span>
+        <span class="tag tag-red">mTLS</span>
+        <span class="tag tag-red">AI Fraud</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- STATS BAR -->
+  <div class="stats-bar">
+    <div class="stat-cell">
+      <div class="stat-num">10K</div>
+      <div class="stat-label">TPS Capacity</div>
+    </div>
+    <div class="stat-cell">
+      <div class="stat-num">5M</div>
+      <div class="stat-label">Users (Year 3)</div>
+    </div>
+    <div class="stat-cell">
+      <div class="stat-num">25</div>
+      <div class="stat-label">African Countries</div>
+    </div>
+    <div class="stat-cell">
+      <div class="stat-num">N800B</div>
+      <div class="stat-label">Volume Target Yr3</div>
+    </div>
+  </div>
+
+  <!-- LEGEND -->
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot" style="background:var(--green)"></div> Client Layer</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--blue)"></div> Gateway & Auth</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--gold)"></div> Core Services</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--purple)"></div> Data Layer</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--cyan)"></div> External Integrations</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--red)"></div> Compliance & Security</div>
+  </div>
+
+  <div class="arch-footer">
+    NovaPay Inc. · Lagos, Nigeria · Architecture v1.0 · Seed Round $300K · March 2026 · CONFIDENTIAL
+  </div>
+
+</div>
+</body>
+</html>
